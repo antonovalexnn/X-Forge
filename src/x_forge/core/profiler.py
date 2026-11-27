@@ -38,7 +38,6 @@ _HOTSPOTS_COLUMNS_PASS1 = ",".join(
         "XVE Array:Active",
         "XVE Array:Stalled",
         "XVE Array:Idle",
-        "Peak XVE Threads Occupancy",
         "GPU Memory Bandwidth, GB/sec:Read",
         "GPU Memory Bandwidth, GB/sec:Write",
         "GPU L3:Busy",
@@ -61,6 +60,10 @@ _HOTSPOTS_COLUMNS_PASS2 = ",".join(
         "GPU Load Store Cache:Average Bandwidth, GB/s:Write",
     ]
 )
+
+# A pass of its own: VTune leaves this column out on a machine with more than one GPU, and
+# an unknown column fails the whole report.
+_HOTSPOTS_COLUMNS_PEAK_OCCUPANCY = "Peak XVE Threads Occupancy"
 
 
 def _is_overhead_kernel(name: str) -> bool:
@@ -354,7 +357,9 @@ class XPUProfiler:
             collect_cmd = [
                 self.vtune_bin,
                 "-collect",
-                "gpu-offload",
+                "xpu-offload",
+                "-knob",
+                "enable-characterization-insights=true",
                 "-start-paused",
                 "-result-dir",
                 str(result_dir),
@@ -429,7 +434,11 @@ class XPUProfiler:
             except (ValueError, TypeError):
                 return 0.0
 
-        for columns in (_HOTSPOTS_COLUMNS_PASS1, _HOTSPOTS_COLUMNS_PASS2):
+        for columns in (
+            _HOTSPOTS_COLUMNS_PASS1,
+            _HOTSPOTS_COLUMNS_PASS2,
+            _HOTSPOTS_COLUMNS_PEAK_OCCUPANCY,
+        ):
             report_cmd = [
                 self.vtune_bin,
                 "-report",

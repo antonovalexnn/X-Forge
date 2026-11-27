@@ -1,7 +1,7 @@
 # Profiling
 
 X-Forge reads hardware counters with two tools: **unitrace** (device timing,
-`ComputeBasic` counters, EU stall sampling) and **VTune** (`gpu-offload` hotspots). The
+`ComputeBasic` counters, EU stall sampling) and **VTune** (`xpu-offload` hotspots). The
 flags are in [REFERENCE.md](REFERENCE.md#profile-kernel_file).
 
 ## Where profiles are used
@@ -84,9 +84,11 @@ Asking unitrace for a group the device lacks makes it exit before it runs the pr
 Install VTune Profiler (part of the oneAPI Base Toolkit) and source oneAPI's environment so
 `vtune` is on `PATH`, or pass `--vtune-bin`. `vtune --version` checks it.
 
-`profile --tool vtune` collects `gpu-offload` data for the profiled iterations, reports the
-hottest kernel's XVE active, stalled and idle shares, peak occupancy, L3 and load/store
-cache miss ratios and memory bandwidth, and maps them to suggestions:
+`profile --tool vtune` collects `xpu-offload` data with GPU hardware metrics on
+(`-knob enable-characterization-insights=true`) for the profiled iterations, reports the
+hottest kernel's XVE active, stalled and idle shares, peak occupancy (VTune leaves it out
+on a machine with more than one GPU), L3 and load/store cache miss ratios and memory
+bandwidth, and maps them to suggestions:
 
 | Condition | Suggestion |
 |---|---|

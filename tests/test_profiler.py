@@ -406,6 +406,54 @@ def test_unitrace_rejects_sampled_kernels_missing_from_timing(tmp_path, monkeypa
     assert result.raw_counters["sampled_kernels_without_timings"] == ["gemm_kernel"]
 
 
+def test_vtune_collects_xpu_offload_with_gpu_hardware_metrics(tmp_path, monkeypatch):
+    import subprocess
+
+    profiler = XPUProfiler()
+    kernel = tmp_path / "kernel.py"
+    kernel.write_text("source")
+    monkeypatch.setattr(profiler, "_generate_runner_script", lambda *args, **kwargs: "runner")
+    collections = []
+
+    def run(command, **kwargs):
+        if "-collect" in command:
+            collections.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    profiler._collect_and_parse(kernel, None, None, 1, 2)
+    (command,) = collections
+    assert command[command.index("-collect") + 1] == "xpu-offload"
+    assert command[command.index("-knob") + 1] == "enable-characterization-insights=true"
+
+
+def test_vtune_metrics_survive_a_missing_peak_occupancy_column(tmp_path, monkeypatch):
+    import subprocess
+
+    profiler = XPUProfiler()
+    kernel = tmp_path / "kernel.py"
+    kernel.write_text("source")
+    monkeypatch.setattr(profiler, "_generate_runner_script", lambda *args, **kwargs: "runner")
+    reported = {"XVE Array:Active": "13.3", "GPU L3:Miss Ratio": "19.5"}
+
+    def run(command, **kwargs):
+        if "-report" not in command:
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        columns = command[command.index("-column") + 1].split(",")
+        # VTune leaves this column out on a machine with more than one GPU
+        if "Peak XVE Threads Occupancy" in columns:
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr="not matched")
+        header = "\t".join(["Computing Task", *columns])
+        row = "\t".join(["gemm_kernel", *(reported.get(column, "1") for column in columns)])
+        return subprocess.CompletedProcess(command, 0, stdout=f"{header}\n{row}\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    result = profiler._collect_and_parse(kernel, None, None, 1, 2)
+    assert result.error is None and result.primary_kernel == "gemm_kernel"
+    assert (result.metrics.xve_active_pct, result.metrics.l3_miss_pct) == (13.3, 19.5)
+    assert result.metrics.peak_occupancy_pct is None
+
+
 @pytest.mark.parametrize("build_fails", [False, True])
 def test_build_provenance_observes_without_changing_loader(tmp_path, monkeypatch, build_fails):
     import subprocess
